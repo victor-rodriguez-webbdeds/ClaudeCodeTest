@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Top-Down Shooter | Neon Brutalism</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: #07070f;
+            font-family: 'Orbitron', monospace;
+            color: #e0e0f0;
+            overflow: hidden;
+        }
+
+        #game-container {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #07070f;
+            position: relative;
+        }
+
+        /* CRT Scanlines effect */
+        #game-container::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(0, 0, 0, 0.1),
+                rgba(0, 0, 0, 0.1) 1px,
+                transparent 1px,
+                transparent 2px
+            );
+            pointer-events: none;
+            z-index: 1000;
+        }
+
+        /* Grid background pattern */
+        #game-container::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image:
+                linear-gradient(0deg, rgba(0, 245, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 245, 255, 0.03) 1px, transparent 1px);
+            background-size: 50px 50px;
+            pointer-events: none;
+            z-index: 999;
+        }
+
+        canvas {
+            max-width: 100%;
+            max-height: 100%;
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container"></div>
+
+    <script>
+        // ============================================================================
+        // BOOT SCENE - Generate all procedural textures
+        // ============================================================================
+        class BootScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'BootScene' });
+            }
+
+            preload() {
+                // Generate player sprite
+                this.createPlayerTexture();
+                // Generate bullet sprite
+                this.createBulletTexture();
+                // Generate enemy sprites
+                this.createGruntTexture();
+                this.createRunnerTexture();
+                this.createTankTexture();
+                // Generate tank boss texture
+                this.createTankBossTexture();
+            }
+
+            create() {
+                this.scene.start('MenuScene');
+            }
+
+            createPlayerTexture() {
+                const graphics = this.make.graphics({ x: 0, y: 0, add: false });
+                graphics.fillStyle(0x00f5ff, 1); // Cyan
+                graphics.fillCircle(16, 16, 16); // Body
+                graphics.fillStyle(0xf0c040, 1); // Amber
+                graphics.fillRect(24, 13, 18, 6); // Gun arm
+                graphics.fillStyle(0xffffff, 1); // White
+                graphics.fillCircle(20, 14, 2); // Eye
+                graphics.generateTexture('playerTexture', 40, 32);
+                graphics.destroy();
+            }
+
+            createBulletTexture() {
+                const graphics = this.make.graphics({ x: 0, y: 0, add: false });
+                graphics.fillStyle(0xf0c040, 1); // Amber
+                graphics.fillRect(0, 0, 8, 3);
+                graphics.generateTexture('bulletTexture', 8, 3);
+                graphics.destroy();
+            }
+
+            createGruntTexture() {
+                const graphics = this.make.graphics({ x: 0, y: 0, add: false });
+                graphics.fillStyle(0xff006e, 1); // Hot pink
+                graphics.fillCircle(16, 16, 12); // Body
+                graphics.fillStyle(0xffffff, 0.6); // White eye
+                graphics.fillCircle(18, 14, 2);
+                graphics.generateTexture('gruntTexture', 32, 32);
+                graphics.destroy();
+            }
+
+            createRunnerTexture() {
+                const graphics = this.make.graphics({ x: 0, y: 0, add: false });
+                graphics.fillStyle(0xff8800, 1); // Orange
+                graphics.fillCircle(16, 16, 10); // Slightly smaller body
+                graphics.fillStyle(0xffffff, 0.6);
+                graphics.fillCircle(18, 14, 1.5);
+                graphics.generateTexture('runnerTexture', 32, 32);
+                graphics.destroy();
+            }
+
+            createTankTexture() {
+                const graphics = this.make.graphics({ x: 0, y: 0, add: false });
+                graphics.fillStyle(0x9900ff, 1); // Purple
+                graphics.fillCircle(20, 20, 22); // Larger body
+                graphics.fillStyle(0xffffff, 0.6);
+                graphics.fillCircle(22, 18, 2.5);
+                graphics.generateTexture('tankTexture', 40, 40);
+                graphics.destroy();
+            }
+
+            createTankBossTexture() {
+                const graphics = this.make.graphics({ x: 0, y: 0, add: false });
+                graphics.fillStyle(0xff0000, 1); // Red
+                graphics.fillCircle(25, 25, 25); // Largest body
+                graphics.fillStyle(0xffffff, 0.6);
+                graphics.fillCircle(27, 23, 3);
+                graphics.generateTexture('tankBossTexture', 50, 50);
+                graphics.destroy();
+            }
+        }
+
+        // ============================================================================
+        // MENU SCENE
+        // ============================================================================
+        class MenuScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'MenuScene' });
+            }
+
+            create() {
+                // Title
+                this.add.text(400, 150, 'TOP-DOWN SHOOTER', {
+                    fontSize: '48px',
+                    fontFamily: 'Orbitron',
+                    color: '#00f5ff',
+                    fontStyle: 'bold'
+                }).setOrigin(0.5);
+
+                // Subtitle
+                this.add.text(400, 220, 'NEON BRUTALISM', {
+                    fontSize: '24px',
+                    fontFamily: 'Orbitron',
+                    color: '#f0c040'
+                }).setOrigin(0.5);
+
+                // Start prompt
+                const startText = this.add.text(400, 350, 'PRESS ENTER TO START', {
+                    fontSize: '20px',
+                    fontFamily: 'Share Tech Mono',
+                    color: '#e0e0f0'
+                }).setOrigin(0.5);
+
+                // Blinking animation
+                this.tweens.add({
+                    targets: startText,
+                    alpha: 0.2,
+                    duration: 600,
+                    yoyo: true,
+                    repeat: -1
+                });
+
+                // Input listeners
+                this.input.keyboard.on('keydown-ENTER', () => {
+                    this.scene.start('GameScene', { level: 1, score: 0 });
+                });
+
+                this.input.on('pointerdown', () => {
+                    this.scene.start('GameScene', { level: 1, score: 0 });
+                });
+
+                // High score display
+                const highScore = localStorage.getItem('highScore') || 0;
+                this.add.text(400, 480, `HIGH SCORE: ${String(highScore).padStart(6, '0')}`, {
+                    fontSize: '16px',
+                    fontFamily: 'Share Tech Mono',
+                    color: '#ff006e'
+                }).setOrigin(0.5);
+            }
+        }
+
+        // ============================================================================
+        // GAME SCENE
+        // ============================================================================
+        class GameScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'GameScene' });
+            }
+
+            init(data) {
+                this.currentLevel = data.level || 1;
+                this.score = data.score || 0;
+                this.levelData = this.getLevelData(this.currentLevel);
+            }
+
+            create() {
+                // Initialize registry for HUD
+                this.registry.set('health', 100);
+                this.registry.set('score', this.score);
+                this.registry.set('level', this.currentLevel);
+                this.registry.set('enemiesSpawned', 0);
+                this.registry.set('enemiesRemaining', this.levelData.quota);
+                this.registry.set('maxEnemies', this.levelData.quota);
+
+                // Create player
+                this.player = this.physics.add.sprite(400, 300, 'playerTexture');
+                this.player.setCollideWorldBounds(true);
+                this.player.setBounce(0.2);
+                this.player.maxVelocity = 220;
+                this.player.health = 100;
+                this.player.invincible = false;
+                this.player.invincibleTimer = 0;
+
+                // Create bullet group
+                this.bullets = this.physics.add.group({
+                    maxSize: 40,
+                    defaultKey: 'bulletTexture'
+                });
+
+                // Create enemy group
+                this.enemies = this.physics.add.group();
+
+                // Input setup
+                this.keys = this.input.keyboard.addKeys({
+                    up: Phaser.Input.Keyboard.KeyCodes.UP,
+                    down: Phaser.Input.Keyboard.KeyCodes.DOWN,
+                    left: Phaser.Input.Keyboard.KeyCodes.LEFT,
+                    right: Phaser.Input.Keyboard.KeyCodes.RIGHT
+                });
+
+                this.input.on('pointerdown', () => this.shootBullet());
+
+                // Level clear guard
+                this.levelCleared = false;
+
+                // Colliders
+                this.physics.add.overlap(this.bullets, this.enemies, (bullet, enemy) => {
+                    this.hitEnemy(bullet, enemy);
+                });
+
+                this.physics.add.overlap(this.player, this.enemies, (player, enemy) => {
+                    this.hitPlayer(player, enemy);
+                });
+
+                // Spawn management
+                this.spawnTimer = 0;
+                this.spawnInterval = (1000 / this.levelData.spawnRate);
+                this.enemiesSpawned = 0;
+                this.waveBatchSize = 2;
+                this.currentBatchSpawned = 0;
+
+                // Shooting
+                this.shootTimer = 0;
+                this.shootCooldown = 180;
+
+                // Start HUD scene
+                this.scene.launch('HUDScene');
+
+                // Debug text
+                this.debugText = this.add.text(10, 10, '', {
+                    fontSize: '12px',
+                    fontFamily: 'Share Tech Mono',
+                    color: '#00f5ff'
+                });
+            }
+
+            update(time, delta) {
+                // Player movement
+                let vx = 0;
+                let vy = 0;
+
+                if (this.keys.left.isDown) vx -= this.player.maxVelocity;
+                if (this.keys.right.isDown) vx += this.player.maxVelocity;
+                if (this.keys.up.isDown) vy -= this.player.maxVelocity;
+                if (this.keys.down.isDown) vy += this.player.maxVelocity;
+
+                this.player.setVelocity(vx, vy);
+
+                // Aiming - rotate player to face mouse
+                const mouseX = this.input.mousePointer.x;
+                const mouseY = this.input.mousePointer.y;
+                const angle = Phaser.Math.Angle.Between(this.player.x, this.player.y, mouseX, mouseY);
+                this.player.rotation = angle;
+
+                // Shooting cooldown
+                this.shootTimer -= delta;
+
+                // Spawn enemies
+                this.spawnTimer -= delta;
+                if (this.spawnTimer <= 0) {
+                    if (this.enemiesSpawned < this.levelData.quota) {
+                        this.spawnEnemy(this.getNextEnemyType());
+                        this.enemiesSpawned++;
+                        this.registry.set('enemiesSpawned', this.enemiesSpawned);
+                        this.spawnTimer = this.spawnInterval;
+                    }
+                }
+
+                // Update enemy AI
+                this.enemies.children.entries.forEach(enemy => {
+                    if (!enemy.active) return;
+
+                    const angleRad = Phaser.Math.Angle.Between(enemy.x, enemy.y, this.player.x, this.player.y);
+                    let speed = enemy.speed;
+
+                    // Tank charge burst
+                    if (enemy.type === 'tank' && !enemy.charging) {
+                        if (Math.random() < 0.005) {
+                            enemy.charging = true;
+                            speed = 180;
+                            this.time.delayedCall(400, () => {
+                                if (enemy.active) enemy.charging = false;
+                            });
+                        }
+                    }
+                    if (enemy.charging) speed = 180;
+
+                    // Runner zigzag offset
+                    let zigAngle = angleRad;
+                    if (enemy.type === 'runner') {
+                        enemy.zigzagTimer = (enemy.zigzagTimer || 0) + delta;
+                        if (enemy.zigzagTimer > 200) {
+                            enemy.zigzagAngle = (Math.random() - 0.5) * 1.2;
+                            enemy.zigzagTimer = 0;
+                        }
+                        zigAngle = angleRad + (enemy.zigzagAngle || 0);
+                    }
+
+                    enemy.setVelocity(Math.cos(zigAngle) * speed, Math.sin(zigAngle) * speed);
+
+                    // Face toward player
+                    enemy.rotation = angleRad;
+
+                    // Remove if far out of bounds
+                    if (enemy.x < -100 || enemy.x > 900 || enemy.y < -100 || enemy.y > 700) {
+                        enemy.destroy();
+                        this.registry.set('enemiesRemaining', Math.max(0, this.registry.get('enemiesRemaining') - 1));
+                    }
+                });
+
+                // Kill bullets that leave world bounds
+                this.bullets.children.entries.forEach(bullet => {
+                    if (bullet.active && (bullet.x < 0 || bullet.x > 800 || bullet.y < 0 || bullet.y > 600)) {
+                        bullet.setActive(false);
+                        bullet.setVisible(false);
+                    }
+                });
+
+                // Player invincibility timer
+                if (this.player.invincible) {
+                    this.player.invincibleTimer -= delta;
+                    if (this.player.invincibleTimer <= 0) {
+                        this.player.invincible = false;
+                        this.player.clearTint();
+                    }
+                }
+
+                // Check level clear
+                if (!this.levelCleared && this.enemiesSpawned >= this.levelData.quota && this.enemies.children.entries.filter(e => e.active).length === 0) {
+                    this.levelCleared = true;
+                    this.levelClear();
+                }
+
+                // Debug info
+                this.debugText.setText([
+                    `Level: ${this.currentLevel}`,
+                    `Health: ${this.player.health}`,
+                    `Score: ${this.registry.get('score')}`,
+                    `Enemies: ${this.enemies.children.entries.length}/${this.levelData.quota}`
+                ]);
+            }
+
+            getLevelData(level) {
+                const levelConfigs = {
+                    1: { quota: 10, spawnRate: 0.5, enemyMix: ['grunt'] },
+                    2: { quota: 16, spawnRate: 0.75, enemyMix: ['grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'runner', 'runner', 'runner', 'runner', 'runner', 'runner'] },
+                    3: { quota: 22, spawnRate: 1, enemyMix: ['grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'runner', 'runner', 'runner', 'runner', 'runner', 'runner', 'runner', 'tank', 'tank', 'tank'] },
+                    4: { quota: 28, spawnRate: 1.11, enemyMix: ['grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'runner', 'runner', 'runner', 'runner', 'runner', 'runner', 'runner', 'runner', 'runner', 'tank', 'tank', 'tank', 'tank', 'tank'] },
+                    5: { quota: 35, spawnRate: 1.33, enemyMix: ['grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'grunt', 'runner', 'runner', 'runner', 'runner', 'runner', 'runner', 'runner', 'runner', 'tank', 'tank', 'tank', 'tank', 'tank', 'tank', 'tank', 'tankBoss'] }
+                };
+
+                if (levelConfigs[level]) {
+                    return levelConfigs[level];
+                } else {
+                    // Endless mode
+                    const quota = 10 + level * 5;
+                    const spawnRate = 1.33 + level * 0.1;
+                    const grunts = Math.floor(quota * 0.4);
+                    const runners = Math.floor(quota * 0.35);
+                    const tanks = quota - grunts - runners;
+                    const enemyMix = [];
+                    for (let i = 0; i < grunts; i++) enemyMix.push('grunt');
+                    for (let i = 0; i < runners; i++) enemyMix.push('runner');
+                    for (let i = 0; i < tanks; i++) enemyMix.push('tank');
+                    return { quota, spawnRate, enemyMix };
+                }
+            }
+
+            getNextEnemyType() {
+                const mix = this.levelData.enemyMix;
+                return mix[this.enemiesSpawned % mix.length];
+            }
+
+            spawnEnemy(type) {
+                const edges = [
+                    { x: Phaser.Math.Between(0, 800), y: -40, label: 'top' },
+                    { x: Phaser.Math.Between(0, 800), y: 640, label: 'bottom' },
+                    { x: -40, y: Phaser.Math.Between(0, 600), label: 'left' },
+                    { x: 840, y: Phaser.Math.Between(0, 600), label: 'right' }
+                ];
+                const spawn = Phaser.Utils.Array.GetRandom(edges);
+
+                let texture = 'gruntTexture';
+                let speed = 80;
+                let hp = 1;
+                let color = 0xff006e;
+
+                if (type === 'runner') {
+                    texture = 'runnerTexture';
+                    speed = 190;
+                    hp = 1;
+                    color = 0xff8800;
+                } else if (type === 'tank') {
+                    texture = 'tankTexture';
+                    speed = 50;
+                    hp = 5;
+                    color = 0x9900ff;
+                } else if (type === 'tankBoss') {
+                    texture = 'tankBossTexture';
+                    speed = 40;
+                    hp = 20;
+                    color = 0xff0000;
+                }
+
+                const enemy = this.physics.add.sprite(spawn.x, spawn.y, texture);
+                enemy.type = type;
+                enemy.speed = speed;
+                enemy.maxHealth = hp;
+                enemy.health = hp;
+                enemy.color = color;
+                enemy.charging = false;
+                enemy.zigzagTimer = 0;
+
+                this.enemies.add(enemy);
+            }
+
+            shootBullet() {
+                if (this.shootTimer > 0) return;
+
+                const angle = this.player.rotation;
+                const distance = 24;
+                const startX = this.player.x + Math.cos(angle) * distance;
+                const startY = this.player.y + Math.sin(angle) * distance;
+
+                const bullet = this.bullets.get(startX, startY, 'bulletTexture');
+                if (bullet) {
+                    bullet.setActive(true);
+                    bullet.setVisible(true);
+                    bullet.setTint(0xf0c040);
+                    bullet.setVelocity(Math.cos(angle) * 600, Math.sin(angle) * 600);
+                    bullet.rotation = angle;
+                    bullet.setCollideWorldBounds(false);
+
+                    this.shootTimer = this.shootCooldown;
+                }
+            }
+
+            hitEnemy(bullet, enemy) {
+                bullet.setActive(false);
+                bullet.setVisible(false);
+
+                enemy.health--;
+                enemy.setTint(0xffffff);
+                this.time.delayedCall(100, () => {
+                    if (enemy.active) enemy.clearTint();
+                });
+
+                if (enemy.health <= 0) {
+                    this.killEnemy(enemy);
+                } else {
+                    // Knockback
+                    const kAngle = Phaser.Math.Angle.Between(bullet.x, bullet.y, enemy.x, enemy.y);
+                    enemy.setVelocity(Math.cos(kAngle) * 150, Math.sin(kAngle) * 150);
+                }
+            }
+
+            killEnemy(enemy) {
+                // Particle burst (Phaser 3.60 API)
+                try {
+                    const particles = this.add.particles(enemy.x, enemy.y, 'bulletTexture', {
+                        speed: { min: 50, max: 200 },
+                        angle: { min: 0, max: 360 },
+                        scale: { start: 0.8, end: 0 },
+                        lifespan: 400,
+                        tint: enemy.color,
+                        quantity: 8,
+                        emitting: false
+                    });
+                    particles.explode(8, enemy.x, enemy.y);
+                    this.time.delayedCall(500, () => { if (particles) particles.destroy(); });
+                } catch (e) { /* skip particles if API mismatch */ }
+
+                // Award score
+                const points = {
+                    'grunt': 10,
+                    'runner': 25,
+                    'tank': 75,
+                    'tankBoss': 250
+                };
+
+                const newScore = this.registry.get('score') + (points[enemy.type] || 10);
+                this.registry.set('score', newScore);
+                this.score = newScore;
+
+                enemy.destroy();
+                this.registry.set('enemiesRemaining', Math.max(0, this.registry.get('enemiesRemaining') - 1));
+            }
+
+            hitPlayer(player, enemy) {
+                if (player.invincible) return;
+
+                player.health -= 10;
+                player.invincible = true;
+                player.invincibleTimer = 800;
+                player.setTint(0xff0000);
+                this.registry.set('health', player.health);
+
+                this.cameras.main.shake(150, 0.01);
+
+                if (player.health <= 0) {
+                    this.gameOver();
+                }
+            }
+
+            levelClear() {
+                const bonus = 100 * this.currentLevel;
+                const newScore = this.registry.get('score') + bonus;
+                this.registry.set('score', newScore);
+                this.score = newScore;
+
+                this.physics.pause();
+                this.scene.launch('LevelClearScene', { level: this.currentLevel });
+                this.scene.pause();
+            }
+
+            gameOver() {
+                const highScore = parseInt(localStorage.getItem('highScore') || 0);
+                if (this.score > highScore) {
+                    localStorage.setItem('highScore', this.score);
+                }
+
+                this.physics.pause();
+                this.scene.stop('HUDScene');
+                this.scene.launch('GameOverScene', { score: this.score, highScore: Math.max(this.score, highScore) });
+                this.scene.pause();
+            }
+        }
+
+        // ============================================================================
+        // HUD SCENE
+        // ============================================================================
+        class HUDScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'HUDScene', active: false });
+            }
+
+            create() {
+                // Health bar background
+                this.add.rectangle(100, 25, 120, 20, 0x333333).setOrigin(0, 0.5);
+                // Health bar fill
+                this.healthBar = this.add.rectangle(102, 25, 116, 16, 0x00ff00).setOrigin(0, 0.5);
+
+                // Health text
+                this.healthText = this.add.text(10, 50, '100 HP', {
+                    fontSize: '14px',
+                    fontFamily: 'Share Tech Mono',
+                    color: '#00f5ff'
+                });
+
+                // Score
+                this.scoreText = this.add.text(700, 10, 'SCORE: 000000', {
+                    fontSize: '16px',
+                    fontFamily: 'Share Tech Mono',
+                    color: '#f0c040'
+                }).setOrigin(1, 0);
+
+                // Level
+                this.levelText = this.add.text(10, 10, 'LEVEL 1', {
+                    fontSize: '16px',
+                    fontFamily: 'Share Tech Mono',
+                    color: '#00f5ff'
+                });
+
+                // Enemy counter
+                this.enemyText = this.add.text(700, 40, 'ENEMIES: 0/10', {
+                    fontSize: '14px',
+                    fontFamily: 'Share Tech Mono',
+                    color: '#ff006e'
+                }).setOrigin(1, 0);
+
+                // Listen to registry events
+                this.registry.events.on('changedata', (parent, key, value) => {
+                    if (key === 'health') {
+                        this.updateHealth(value);
+                    } else if (key === 'score') {
+                        this.updateScore(value);
+                    } else if (key === 'level') {
+                        this.updateLevel(value);
+                    } else if (key === 'enemiesRemaining') {
+                        this.updateEnemyCount();
+                    }
+                });
+            }
+
+            updateHealth(hp) {
+                const barWidth = Math.max(0, (hp / 100) * 116);
+                this.healthBar.setDisplaySize(barWidth, 16);
+
+                let color = 0x00ff00;
+                if (hp < 50) color = 0xffff00;
+                if (hp < 25) color = 0xff0000;
+                this.healthBar.setFillStyle(color);
+
+                this.healthText.setText(`${hp} HP`);
+            }
+
+            updateScore(score) {
+                this.scoreText.setText(`SCORE: ${String(score).padStart(6, '0')}`);
+            }
+
+            updateLevel(level) {
+                this.levelText.setText(`LEVEL ${level}`);
+            }
+
+            updateEnemyCount() {
+                const remaining = this.registry.get('enemiesRemaining');
+                const max = this.registry.get('maxEnemies');
+                this.enemyText.setText(`ENEMIES: ${remaining}/${max}`);
+            }
+        }
+
+        // ============================================================================
+        // LEVEL CLEAR SCENE
+        // ============================================================================
+        class LevelClearScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'LevelClearScene' });
+            }
+
+            init(data) {
+                this.currentLevel = data.level;
+            }
+
+            create() {
+                const bonus = 100 * this.currentLevel;
+
+                this.add.text(400, 200, `LEVEL ${this.currentLevel} COMPLETE`, {
+                    fontSize: '36px',
+                    fontFamily: 'Orbitron',
+                    color: '#00f5ff',
+                    fontStyle: 'bold'
+                }).setOrigin(0.5);
+
+                this.add.text(400, 300, `+${bonus} BONUS`, {
+                    fontSize: '24px',
+                    fontFamily: 'Share Tech Mono',
+                    color: '#f0c040'
+                }).setOrigin(0.5);
+
+                this.add.text(400, 400, 'NEXT LEVEL...', {
+                    fontSize: '18px',
+                    fontFamily: 'Share Tech Mono',
+                    color: '#e0e0f0'
+                }).setOrigin(0.5);
+
+                // Auto advance after 2.5 seconds
+                this.time.delayedCall(2500, () => {
+                    const gameScene = this.scene.get('GameScene');
+                    const nextLevel = this.currentLevel + 1;
+                    const score = gameScene.registry.get('score');
+
+                    this.scene.stop('GameScene');
+                    this.scene.start('GameScene', { level: nextLevel, score: score });
+                    this.scene.stop();
+                });
+            }
+        }
+
+        // ============================================================================
+        // GAME OVER SCENE
+        // ============================================================================
+        class GameOverScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'GameOverScene' });
+            }
+
+            init(data) {
+                this.finalScore = data.score;
+                this.highScore = data.highScore;
+            }
+
+            create() {
+                // Darken background
+                this.add.rectangle(400, 300, 800, 600, 0x000000, 0.7);
+
+                // Game over text with glitch effect
+                const gameOverText = this.add.text(400, 150, 'GAME OVER', {
+                    fontSize: '48px',
+                    fontFamily: 'Orbitron',
+                    color: '#ff006e',
+                    fontStyle: 'bold'
+                }).setOrigin(0.5);
+
+                // Glitch animation
+                this.tweens.add({
+                    targets: gameOverText,
+                    x: [400, 402, 398, 400],
+                    duration: 100,
+                    repeat: -1
+                });
+
+                // Score display
+                this.add.text(400, 250, `FINAL SCORE`, {
+                    fontSize: '20px',
+                    fontFamily: 'Share Tech Mono',
+                    color: '#e0e0f0'
+                }).setOrigin(0.5);
+
+                this.add.text(400, 290, String(this.finalScore).padStart(6, '0'), {
+                    fontSize: '32px',
+                    fontFamily: 'Share Tech Mono',
+                    color: '#f0c040',
+                    fontStyle: 'bold'
+                }).setOrigin(0.5);
+
+                // High score
+                this.add.text(400, 370, `HIGH SCORE`, {
+                    fontSize: '16px',
+                    fontFamily: 'Share Tech Mono',
+                    color: '#e0e0f0'
+                }).setOrigin(0.5);
+
+                this.add.text(400, 405, String(this.highScore).padStart(6, '0'), {
+                    fontSize: '24px',
+                    fontFamily: 'Share Tech Mono',
+                    color: '#ff006e'
+                }).setOrigin(0.5);
+
+                // Play again button
+                const playBtn = this.add.text(300, 500, 'PLAY AGAIN', {
+                    fontSize: '18px',
+                    fontFamily: 'Orbitron',
+                    color: '#00f5ff',
+                    backgroundColor: '#1a1a2e',
+                    padding: { x: 20, y: 10 }
+                }).setOrigin(0.5).setInteractive();
+
+                playBtn.on('pointerover', () => playBtn.setColor('#ff006e'));
+                playBtn.on('pointerout', () => playBtn.setColor('#00f5ff'));
+                playBtn.on('pointerdown', () => {
+                    this.scene.start('GameScene', { level: 1, score: 0 });
+                });
+
+                // Main menu button
+                const menuBtn = this.add.text(500, 500, 'MAIN MENU', {
+                    fontSize: '18px',
+                    fontFamily: 'Orbitron',
+                    color: '#00f5ff',
+                    backgroundColor: '#1a1a2e',
+                    padding: { x: 20, y: 10 }
+                }).setOrigin(0.5).setInteractive();
+
+                menuBtn.on('pointerover', () => menuBtn.setColor('#ff006e'));
+                menuBtn.on('pointerout', () => menuBtn.setColor('#00f5ff'));
+                menuBtn.on('pointerdown', () => {
+                    this.scene.start('MenuScene');
+                });
+            }
+        }
+
+        // ============================================================================
+        // INITIALIZE PHASER GAME
+        // ============================================================================
+        const config = {
+            type: Phaser.AUTO,
+            width: 800,
+            height: 600,
+            physics: {
+                default: 'arcade',
+                arcade: {
+                    gravity: { y: 0 },
+                    debug: false
+                }
+            },
+            scene: [BootScene, MenuScene, GameScene, HUDScene, LevelClearScene, GameOverScene],
+            parent: 'game-container',
+            render: {
+                pixelArt: true,
+                antialias: true,
+                backgroundColor: '#07070f'
+            }
+        };
+
+        const game = new Phaser.Game(config);
+    </script>
+</body>
+</html>

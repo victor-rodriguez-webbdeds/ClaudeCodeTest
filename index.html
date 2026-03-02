@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TIC TAC TOE</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #07070f;
+      --bg2: #0d0d1a;
+      --grid: #1c1c3a;
+      --x: #00f5ff;
+      --o: #ff006e;
+      --x-glow: rgba(0, 245, 255, 0.35);
+      --o-glow: rgba(255, 0, 110, 0.35);
+      --text: #e0e0f0;
+      --muted: #3a3a5c;
+      --accent: #f0c040;
+      --cell: min(27vw, 150px);
+      --gap: min(1.5vw, 8px);
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Share Tech Mono', monospace;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* Scanlines */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg, transparent, transparent 2px,
+        rgba(0,0,0,0.07) 2px, rgba(0,0,0,0.07) 4px
+      );
+      pointer-events: none;
+      z-index: 999;
+    }
+
+    /* Background grid */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(28,28,58,0.25) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(28,28,58,0.25) 1px, transparent 1px);
+      background-size: 44px 44px;
+      pointer-events: none;
+    }
+
+    .container {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: clamp(1rem, 2.5vh, 2rem);
+      padding: 1.5rem;
+    }
+
+    /* ── TITLE ── */
+    .title {
+      font-family: 'Orbitron', sans-serif;
+      font-weight: 900;
+      font-size: clamp(1.6rem, 5vw, 2.8rem);
+      letter-spacing: 0.35em;
+      text-transform: uppercase;
+      animation: glitch 9s infinite;
+    }
+    .title .tx { color: var(--x); text-shadow: 0 0 18px var(--x), 0 0 40px var(--x-glow); }
+    .title .to { color: var(--o); text-shadow: 0 0 18px var(--o), 0 0 40px var(--o-glow); }
+
+    @keyframes glitch {
+      0%,88%,100% { transform: translate(0); filter: none; }
+      89% { transform: translate(-2px, 1px); filter: hue-rotate(90deg); }
+      91% { transform: translate(2px, -1px); filter: hue-rotate(-90deg); }
+      93% { transform: translate(0); filter: none; }
+    }
+
+    /* ── SCOREBOARD ── */
+    .scoreboard {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      background: var(--bg2);
+      border: 1px solid var(--grid);
+      padding: 0.7rem 2rem;
+    }
+    .score-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.2rem;
+    }
+    .score-label {
+      font-size: 0.6rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .score-label.lx { color: var(--x); }
+    .score-label.lo { color: var(--o); }
+    .score-val {
+      font-family: 'Orbitron', sans-serif;
+      font-weight: 700;
+      font-size: 1.9rem;
+      line-height: 1;
+    }
+    .score-val.vx { color: var(--x); text-shadow: 0 0 12px var(--x-glow); }
+    .score-val.vo { color: var(--o); text-shadow: 0 0 12px var(--o-glow); }
+    .score-val.vd { color: var(--muted); }
+    .score-sep { width: 1px; height: 38px; background: var(--grid); }
+
+    /* ── TURN BADGES ── */
+    .turn-row {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+    .badge {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.35rem 0.8rem;
+      border: 1px solid transparent;
+      opacity: 0.28;
+      transition: opacity 0.3s, box-shadow 0.3s, background 0.3s;
+    }
+    .badge.active { opacity: 1; }
+    .badge.bx { border-color: var(--x); color: var(--x); }
+    .badge.bx.active { background: rgba(0,245,255,0.06); box-shadow: 0 0 18px rgba(0,245,255,0.25); }
+    .badge.bo { border-color: var(--o); color: var(--o); }
+    .badge.bo.active { background: rgba(255,0,110,0.06); box-shadow: 0 0 18px rgba(255,0,110,0.25); }
+    .badge-sym { font-family: 'Orbitron', sans-serif; font-weight: 900; font-size: 1.1rem; }
+    .badge-lbl { font-size: 0.6rem; letter-spacing: 0.12em; }
+    .vs { font-family: 'Orbitron', sans-serif; font-size: 0.65rem; color: var(--muted); letter-spacing: 0.1em; }
+
+    /* ── BOARD ── */
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, var(--cell));
+      grid-template-rows: repeat(3, var(--cell));
+      gap: var(--gap);
+      position: relative;
+    }
+    /* Corner brackets around board */
+    .board::before, .board::after,
+    .board-bl, .board-br {
+      content: '';
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-color: var(--muted);
+      border-style: solid;
+      opacity: 0.45;
+      pointer-events: none;
+    }
+    .board::before { top: -9px; left: -9px; border-width: 1px 0 0 1px; }
+    .board::after  { top: -9px; right: -9px; border-width: 1px 1px 0 0; }
+    .board-bl { bottom: -9px; left: -9px; border-width: 0 0 1px 1px; }
+    .board-br { bottom: -9px; right: -9px; border-width: 0 1px 1px 0; }
+
+    .cell {
+      width: var(--cell);
+      height: var(--cell);
+      background: var(--bg2);
+      border: 1px solid var(--grid);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      transition: border-color 0.2s, background 0.2s;
+      overflow: hidden;
+    }
+    .cell:hover:not(.taken):not(.dead) {
+      border-color: #2a2a50;
+      background: #101026;
+    }
+    /* Hover ghost mark */
+    .cell:hover:not(.taken):not(.dead)::after {
+      content: var(--ghost, '');
+      position: absolute;
+      font-family: 'Orbitron', sans-serif;
+      font-weight: 900;
+      font-size: calc(var(--cell) * 0.45);
+      opacity: 0.07;
+      color: var(--ghost-color, white);
+      pointer-events: none;
+    }
+
+    .cell.win-x {
+      border-color: var(--x);
+      background: rgba(0,245,255,0.04);
+      animation: pulse-x 0.9s ease infinite alternate;
+    }
+    .cell.win-o {
+      border-color: var(--o);
+      background: rgba(255,0,110,0.04);
+      animation: pulse-o 0.9s ease infinite alternate;
+    }
+    @keyframes pulse-x {
+      from { box-shadow: inset 0 0 16px rgba(0,245,255,0.08), 0 0 12px rgba(0,245,255,0.12); }
+      to   { box-shadow: inset 0 0 28px rgba(0,245,255,0.18), 0 0 28px rgba(0,245,255,0.3); }
+    }
+    @keyframes pulse-o {
+      from { box-shadow: inset 0 0 16px rgba(255,0,110,0.08), 0 0 12px rgba(255,0,110,0.12); }
+      to   { box-shadow: inset 0 0 28px rgba(255,0,110,0.18), 0 0 28px rgba(255,0,110,0.3); }
+    }
+
+    /* SVG marks */
+    .cell svg { width: 62%; height: 62%; }
+
+    .x-line {
+      stroke: var(--x);
+      stroke-width: 6;
+      stroke-linecap: round;
+      fill: none;
+      filter: drop-shadow(0 0 7px var(--x));
+      stroke-dasharray: 100;
+      stroke-dashoffset: 100;
+      animation: draw 0.22s ease forwards;
+    }
+    .x-line:nth-child(2) { animation-delay: 0.18s; }
+
+    .o-circle {
+      stroke: var(--o);
+      stroke-width: 6;
+      stroke-linecap: round;
+      fill: none;
+      filter: drop-shadow(0 0 7px var(--o));
+      stroke-dasharray: 220;
+      stroke-dashoffset: 220;
+      animation: draw-o 0.38s ease forwards;
+    }
+
+    @keyframes draw   { to { stroke-dashoffset: 0; } }
+    @keyframes draw-o { to { stroke-dashoffset: 0; } }
+
+    /* ── STATUS ── */
+    .status {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.75rem;
+      letter-spacing: 0.18em;
+      height: 1.4rem;
+      text-align: center;
+      transition: color 0.3s;
+    }
+    .status.sx  { color: var(--x); text-shadow: 0 0 10px var(--x-glow); }
+    .status.so  { color: var(--o); text-shadow: 0 0 10px var(--o-glow); }
+    .status.win { color: var(--accent); text-shadow: 0 0 14px rgba(240,192,64,0.5); }
+    .status.draw { color: var(--muted); }
+
+    /* ── BUTTONS ── */
+    .controls { display: flex; gap: 0.8rem; }
+
+    .btn {
+      font-family: 'Orbitron', sans-serif;
+      font-weight: 700;
+      font-size: 0.65rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      padding: 0.7rem 1.4rem;
+      border: 1px solid var(--muted);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn:hover { color: var(--text); border-color: var(--text); }
+    .btn.primary { border-color: var(--accent); color: var(--accent); }
+    .btn.primary:hover {
+      background: rgba(240,192,64,0.08);
+      box-shadow: 0 0 16px rgba(240,192,64,0.18);
+    }
+
+    /* ── PARTICLES ── */
+    .particles {
+      display: none;
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 500;
+    }
+    .particles.show { display: block; }
+    .pt {
+      position: absolute;
+      border-radius: 50%;
+      animation: fly var(--dur, 1.2s) ease-out forwards;
+      animation-delay: var(--delay, 0s);
+    }
+    @keyframes fly {
+      0%   { opacity: 1; transform: translate(0,0) scale(1); }
+      100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.2); }
+    }
+  </style>
+</head>
+<body>
+
+<div class="particles" id="pts"></div>
+
+<div class="container">
+  <h1 class="title"><span class="tx">TIC</span>&nbsp;TAC&nbsp;<span class="to">TOE</span></h1>
+
+  <div class="scoreboard">
+    <div class="score-item">
+      <div class="score-label lx">PLAYER X</div>
+      <div class="score-val vx" id="sx">0</div>
+    </div>
+    <div class="score-sep"></div>
+    <div class="score-item">
+      <div class="score-label">DRAWS</div>
+      <div class="score-val vd" id="sd">0</div>
+    </div>
+    <div class="score-sep"></div>
+    <div class="score-item">
+      <div class="score-label lo">PLAYER O</div>
+      <div class="score-val vo" id="so">0</div>
+    </div>
+  </div>
+
+  <div class="turn-row">
+    <div class="badge bx active" id="bx">
+      <span class="badge-sym">X</span>
+      <span class="badge-lbl">PLAYER</span>
+    </div>
+    <span class="vs">VS</span>
+    <div class="badge bo" id="bo">
+      <span class="badge-sym">O</span>
+      <span class="badge-lbl">PLAYER</span>
+    </div>
+  </div>
+
+  <div class="board" id="board">
+    <div class="board-bl"></div>
+    <div class="board-br"></div>
+  </div>
+
+  <div class="status" id="status"></div>
+
+  <div class="controls">
+    <button class="btn primary" id="btn-next">NEXT ROUND</button>
+    <button class="btn" id="btn-reset">RESET SCORES</button>
+  </div>
+</div>
+
+<script>
+  const boardEl  = document.getElementById('board');
+  const statusEl = document.getElementById('status');
+  const bxEl     = document.getElementById('bx');
+  const boEl     = document.getElementById('bo');
+  const sxEl     = document.getElementById('sx');
+  const soEl     = document.getElementById('so');
+  const sdEl     = document.getElementById('sd');
+  const ptsEl    = document.getElementById('pts');
+
+  const WINS = [
+    [0,1,2],[3,4,5],[6,7,8],
+    [0,3,6],[1,4,7],[2,5,8],
+    [0,4,8],[2,4,6]
+  ];
+
+  let board = Array(9).fill(null);
+  let cur   = 'X';
+  let over  = false;
+  let score = { X:0, O:0, D:0 };
+
+  // Build cells
+  const cells = Array.from({ length: 9 }, (_, i) => {
+    const c = document.createElement('div');
+    c.className = 'cell';
+    c.addEventListener('click', () => click(i));
+    boardEl.appendChild(c);
+    return c;
+  });
+
+  // Set ghost hint CSS on each cell based on current player
+  function setGhosts() {
+    cells.forEach(c => {
+      c.style.setProperty('--ghost', `"${cur}"`);
+      c.style.setProperty('--ghost-color', cur === 'X' ? 'var(--x)' : 'var(--o)');
+    });
+  }
+
+  function click(i) {
+    if (over || board[i]) return;
+    board[i] = cur;
+    renderMark(cells[i], cur);
+    cells[i].classList.add('taken');
+
+    const result = checkWin();
+    if (result) {
+      endGame(result.p, result.line);
+    } else if (board.every(Boolean)) {
+      endGame(null, null);
+    } else {
+      cur = cur === 'X' ? 'O' : 'X';
+      setGhosts();
+      updateBadges();
+    }
+  }
+
+  function renderMark(cell, p) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 100 100');
+
+    if (p === 'X') {
+      [['15','15','85','85'], ['85','15','15','85']].forEach(([x1,y1,x2,y2]) => {
+        const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        l.setAttribute('x1', x1); l.setAttribute('y1', y1);
+        l.setAttribute('x2', x2); l.setAttribute('y2', y2);
+        l.setAttribute('class', 'x-line');
+        svg.appendChild(l);
+      });
+    } else {
+      const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      c.setAttribute('cx','50'); c.setAttribute('cy','50'); c.setAttribute('r','35');
+      c.setAttribute('class', 'o-circle');
+      svg.appendChild(c);
+    }
+    cell.appendChild(svg);
+  }
+
+  function checkWin() {
+    for (const [a,b,c] of WINS) {
+      if (board[a] && board[a] === board[b] && board[b] === board[c])
+        return { p: board[a], line: [a,b,c] };
+    }
+    return null;
+  }
+
+  function endGame(winner, line) {
+    over = true;
+    cells.forEach(c => c.classList.add('dead'));
+
+    if (winner) {
+      score[winner]++;
+      updateScoreboard();
+      line.forEach(i => cells[i].classList.add(winner === 'X' ? 'win-x' : 'win-o'));
+      statusEl.textContent = `PLAYER ${winner} WINS!`;
+      statusEl.className = 'status win';
+      bxEl.classList.toggle('active', winner === 'X');
+      boEl.classList.toggle('active', winner === 'O');
+      celebrate(winner);
+    } else {
+      score.D++;
+      updateScoreboard();
+      statusEl.textContent = 'DRAW — NO WINNER';
+      statusEl.className = 'status draw';
+      bxEl.classList.remove('active');
+      boEl.classList.remove('active');
+    }
+  }
+
+  function updateBadges() {
+    bxEl.classList.toggle('active', cur === 'X');
+    boEl.classList.toggle('active', cur === 'O');
+  }
+
+  function updateScoreboard() {
+    sxEl.textContent = score.X;
+    soEl.textContent = score.O;
+    sdEl.textContent = score.D;
+  }
+
+  function celebrate(p) {
+    ptsEl.innerHTML = '';
+    ptsEl.classList.add('show');
+    const col  = p === 'X' ? '#00f5ff' : '#ff006e';
+    const col2 = p === 'X' ? '#0088ff' : '#ff44aa';
+
+    for (let i = 0; i < 70; i++) {
+      const pt = document.createElement('div');
+      pt.className = 'pt';
+      const x  = 20 + Math.random() * 60;
+      const y  = 20 + Math.random() * 60;
+      const dx = (Math.random() - 0.5) * 340;
+      const dy = (Math.random() - 0.5) * 340;
+      const sz = Math.random() * 7 + 2;
+      pt.style.cssText = `
+        left:${x}%; top:${y}%;
+        width:${sz}px; height:${sz}px;
+        background:${Math.random()>.5 ? col : col2};
+        --dx:${dx}px; --dy:${dy}px;
+        --dur:${(Math.random()*.6+0.9).toFixed(2)}s;
+        --delay:${(Math.random()*.4).toFixed(2)}s;
+      `;
+      ptsEl.appendChild(pt);
+    }
+    setTimeout(() => ptsEl.classList.remove('show'), 2200);
+  }
+
+  function nextRound() {
+    board = Array(9).fill(null);
+    over  = false;
+    cells.forEach(c => { c.className = 'cell'; c.innerHTML = ''; });
+    statusEl.textContent = '';
+    statusEl.className = 'status';
+    setGhosts();
+    updateBadges();
+  }
+
+  function resetAll() {
+    score = { X:0, O:0, D:0 };
+    cur   = 'X';
+    updateScoreboard();
+    nextRound();
+  }
+
+  document.getElementById('btn-next').addEventListener('click', nextRound);
+  document.getElementById('btn-reset').addEventListener('click', resetAll);
+
+  // Init
+  setGhosts();
+  updateBadges();
+</script>
+</body>
+</html>
