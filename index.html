@@ -12,9 +12,9 @@
       --bg: #07070f;
       --bg2: #0d0d1a;
       --grid: #1c1c3a;
-      --x: #00f5ff;
+      --x: #00cccc;
       --o: #ff006e;
-      --x-glow: rgba(0, 245, 255, 0.35);
+      --x-glow: rgba(0, 204, 204, 0.35);
       --o-glow: rgba(255, 0, 110, 0.35);
       --text: #e0e0f0;
       --muted: #3a3a5c;
@@ -478,8 +478,8 @@
   function celebrate(p) {
     ptsEl.innerHTML = '';
     ptsEl.classList.add('show');
-    const col  = p === 'X' ? '#00f5ff' : '#ff006e';
-    const col2 = p === 'X' ? '#0088ff' : '#ff44aa';
+    const col  = p === 'X' ? '#00cccc' : '#ff006e';
+    const col2 = p === 'X' ? '#0066cc' : '#ff44aa';
 
     for (let i = 0; i < 70; i++) {
       const pt = document.createElement('div');
