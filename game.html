@@ -272,6 +272,16 @@
 
                 this.input.on('pointerdown', () => this.shootBullet());
 
+                // Pause functionality
+                this.isPaused = false;
+                this.input.keyboard.on('keydown-SPACE', () => this.togglePause());
+                this.pauseText = this.add.text(400, 300, 'PAUSED', {
+                    fontSize: '48px',
+                    fontFamily: 'Orbitron',
+                    color: '#ff006e',
+                    fontStyle: 'bold'
+                }).setOrigin(0.5).setVisible(false);
+
                 // Level clear guard
                 this.levelCleared = false;
 
@@ -307,6 +317,11 @@
             }
 
             update(time, delta) {
+                // Check if paused
+                if (this.isPaused) {
+                    return;
+                }
+
                 // Player movement
                 let vx = 0;
                 let vy = 0;
@@ -441,6 +456,11 @@
             getNextEnemyType() {
                 const mix = this.levelData.enemyMix;
                 return mix[this.enemiesSpawned % mix.length];
+            }
+
+            togglePause() {
+                this.isPaused = !this.isPaused;
+                this.pauseText.setVisible(this.isPaused);
             }
 
             spawnEnemy(type) {
