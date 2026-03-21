@@ -461,6 +461,11 @@
             togglePause() {
                 this.isPaused = !this.isPaused;
                 this.pauseText.setVisible(this.isPaused);
+                if (this.isPaused) {
+                    this.physics.pause();
+                } else {
+                    this.physics.resume();
+                }
             }
 
             spawnEnemy(type) {
